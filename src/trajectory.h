@@ -37,10 +37,11 @@ struct TrajectoryConfig {
     int maxCueBounces = 1;
     int maxObjectBounces = 2;
     int maxComboDepth = 3;
-    int maxCueDeflectBounces = 1;
-    float maxCueDeflectLength = 1.2f;
+    int maxCueDeflectBounces = 2;
+    float maxCueDeflectLength = 3.5f;
     bool showCuePath = true;
     bool showCueDeflection = true;
+    bool showCueCarom = true;
     bool showGhostBalls = true;
     bool highlightPockets = true;
     bool showObjectDeflection = true;

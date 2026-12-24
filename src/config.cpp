@@ -61,6 +61,7 @@ void VisitConfig(ModConfig& config, Visitor visit) {
     visit("General", "LineThickness", config.lineThickness, 0.5f, 10.0f);
     visit("General", "ShowCuePath", t.showCuePath, false, true);
     visit("General", "ShowCueDeflection", t.showCueDeflection, false, true);
+    visit("General", "ShowCueCarom", t.showCueCarom, false, true);
     visit("General", "ShowObjectDeflection", t.showObjectDeflection, false, true);
     visit("General", "ShowGhostBalls", t.showGhostBalls, false, true);
     visit("General", "HighlightPockets", t.highlightPockets, false, true);

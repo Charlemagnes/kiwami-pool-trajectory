@@ -328,6 +328,7 @@ TrajectoryResult ComputeTrajectory(const std::array<BallState, 16> &balls, uint3
                 result.ghostBalls.push_back({toVec2(end), kBallRadius, 0, false, balls[h.index].number});
             }
             DVec2 od = norm(toDVec(balls[h.index].pos) - end), def = d - od * dot(d, od);
+            bool cueCaromPocketed = false;
             if (cfg.showCueDeflection && len(def) > .02) {
                 DVec2 dd = norm(def), p = end + dd * eps;
                 double remaining = std::max(0.0, static_cast<double>(cfg.maxCueDeflectLength));
@@ -352,6 +353,30 @@ TrajectoryResult ComputeTrajectory(const std::array<BallState, 16> &balls, uint3
                         }
                         break;
                     }
+                    if (q.type == HitType::Ball && rules != 3) {
+                        if (cfg.showCueCarom) {
+                            const size_t cueDeflectEnd = result.segments.size();
+                            const DVec2 caromDir = norm(toDVec(balls[q.index].pos) - e);
+                            if (len(caromDir) > 1e-5) {
+                                const size_t caromGhostIdx = result.ghostBalls.size();
+                                if (cfg.showGhostBalls) {
+                                    result.ghostBalls.push_back(
+                                        {toVec2(e), kBallRadius, 1, false, balls[q.index].number});
+                                }
+                                if (object(object, q.index, toDVec(balls[q.index].pos), caromDir, 1,
+                                           (1u << cue) | (1u << h.index))) {
+                                    cueCaromPocketed = true;
+                                    if (cfg.showGhostBalls) {
+                                        result.ghostBalls[caromGhostIdx].leadsToPocket = true;
+                                    }
+                                    for (size_t j = begin; j < cueDeflectEnd; ++j) {
+                                        result.segments[j].leadsToPocket = true;
+                                    }
+                                }
+                            }
+                        }
+                        break;
+                    }
                     if (q.type != HitType::Rail || b >= cfg.maxCueDeflectBounces) {
                         break;
                     }
@@ -359,8 +384,9 @@ TrajectoryResult ComputeTrajectory(const std::array<BallState, 16> &balls, uint3
                     p = e + q.normal * eps;
                 }
             }
-            if (object(object, h.index, toDVec(balls[h.index].pos), od, 0, (1u << cue)) &&
-                cfg.showGhostBalls) {
+            const bool primaryPocketed =
+                object(object, h.index, toDVec(balls[h.index].pos), od, 0, (1u << cue));
+            if ((primaryPocketed || cueCaromPocketed) && cfg.showGhostBalls) {
                 result.ghostBalls[ghost].leadsToPocket = true;
             }
             break;

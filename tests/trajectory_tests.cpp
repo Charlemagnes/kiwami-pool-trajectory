@@ -338,6 +338,88 @@ void TestCarom() {
     }
 }
 
+void TestPocketCaromDirectPocket() {
+    const auto result = Trace({kCutCue, {kBallDiameter, 0}, {0, 0.35f}}, kCutAim, 0);
+    Check(result.anyObjectPocketed && !result.cueScratchWarning && Highlighted(result, 4, false),
+          "direct pocket carom pockets ball A in side pocket 4");
+    const auto deflection = Legs(result, SegmentKind::CueDeflection);
+    Check(deflection.size() == 1 && deflection.front().leadsToPocket,
+          "direct pocket carom marks cue deflection leg");
+    const auto combo = Legs(result, SegmentKind::ComboBall);
+    Check(combo.size() == 1 && combo.front().ballNumber == 2 && combo.front().leadsToPocket &&
+              Near(Direction(combo.front()), {0, 1}),
+          "direct pocket carom traces ball A along +Z to pocket");
+    const auto primary = Legs(result, SegmentKind::ObjectBall);
+    Check(std::all_of(primary.begin(), primary.end(),
+                      [](const auto &leg) { return !leg.leadsToPocket; }),
+          "direct pocket carom leaves primary object ball unmarked");
+    Check(result.ghostBalls.size() == 2 && result.ghostBalls[0].leadsToPocket &&
+              result.ghostBalls[1].leadsToPocket && result.ghostBalls[1].hitBallNumber == 2 &&
+              Near(result.ghostBalls[1].pos, {0, 0.35f - kBallDiameter}),
+          "direct pocket carom marks both ghosts with ball A contact position");
+}
+
+void TestPocketCaromBankAndNonPocket() {
+    const Vec2 cue = kCutCue + Vec2{0.5f, 0};
+    const Vec2 obj{0.5f + kBallDiameter, 0};
+
+    {
+        const Vec2 e{0.5f, -0.2f};
+        const Vec2 caromDir = Unit(kCorner2 - e);
+        const Vec2 a = e + caromDir * kBallDiameter;
+        const auto result = Trace({cue, obj, a}, kCutAim, 0);
+        Check(result.anyObjectPocketed && Highlighted(result, 2, false),
+              "banked pocket carom pockets ball A in corner 2");
+        const auto deflection = Legs(result, SegmentKind::CueDeflection);
+        Check(deflection.size() == 2 &&
+                  std::all_of(deflection.begin(), deflection.end(),
+                              [](const auto &leg) { return leg.leadsToPocket; }),
+              "banked pocket carom marks both cue deflection legs");
+        const auto combo = Legs(result, SegmentKind::ComboBall);
+        Check(!combo.empty() && std::all_of(combo.begin(), combo.end(),
+                                            [](const auto &leg) { return leg.leadsToPocket; }),
+              "banked pocket carom marks combo ball legs");
+        const auto primary = Legs(result, SegmentKind::ObjectBall);
+        Check(std::all_of(primary.begin(), primary.end(),
+                          [](const auto &leg) { return !leg.leadsToPocket; }),
+              "banked pocket carom leaves primary object ball unmarked");
+        Check(result.ghostBalls.size() == 2 && result.ghostBalls[0].leadsToPocket &&
+                  result.ghostBalls[1].leadsToPocket,
+              "banked pocket carom marks both ghosts");
+    }
+
+    {
+        TrajectoryConfig config;
+        config.maxObjectBounces = 0;
+        const auto result = Trace({cue, obj, {0.5f, -0.2f}}, kCutAim, 0, config);
+        Check(!result.anyObjectPocketed && result.pocketHighlights.empty(),
+              "non-pocketed carom highlights no pockets");
+        const auto deflection = Legs(result, SegmentKind::CueDeflection);
+        Check(deflection.size() == 2 &&
+                  std::all_of(deflection.begin(), deflection.end(),
+                              [](const auto &leg) { return !leg.leadsToPocket; }),
+              "non-pocketed carom leaves both cue deflection legs unmarked");
+        const auto combo = Legs(result, SegmentKind::ComboBall);
+        Check(combo.size() == 1 && !combo.front().leadsToPocket,
+              "non-pocketed carom leaves single combo leg unmarked");
+        Check(result.ghostBalls.size() == 2 && !result.ghostBalls[0].leadsToPocket &&
+                  !result.ghostBalls[1].leadsToPocket,
+              "non-pocketed carom leaves both ghosts unmarked");
+    }
+}
+
+void TestShowCueCaromDisabled() {
+    TrajectoryConfig config;
+    config.showCueCarom = false;
+    const auto result = Trace({kCutCue, {kBallDiameter, 0}, {0, 0.35f}}, kCutAim, 0, config);
+    Check(!result.anyObjectPocketed, "disabled cue carom does not pocket ball A");
+    const auto deflection = Legs(result, SegmentKind::CueDeflection);
+    Check(deflection.size() == 1 && !deflection.front().leadsToPocket,
+          "disabled cue carom leaves cue deflection unmarked");
+    Check(Legs(result, SegmentKind::ComboBall).empty(), "disabled cue carom produces no combo legs");
+    Check(result.ghostBalls.size() == 1, "disabled cue carom emits only primary ghost");
+}
+
 } // namespace
 
 int main() {
@@ -351,6 +433,9 @@ int main() {
     TestHeadOnObjectCombination();
     TestKickAndScratches();
     TestCarom();
+    TestPocketCaromDirectPocket();
+    TestPocketCaromBankAndNonPocket();
+    TestShowCueCaromDisabled();
     if (failures == 0) {
         std::cout << "All trajectory tests passed.\n";
     }
