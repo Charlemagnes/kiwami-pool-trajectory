@@ -1,0 +1,20 @@
+cmake_minimum_required(VERSION 3.20)
+cmake_policy(SET CMP0091 NEW)
+project(KiwamiPoolTrajectory LANGUAGES C CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+if(MSVC)
+  add_compile_definitions(NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS)
+endif()
+add_library(KiwamiPoolTrajectory SHARED
+  src/dllmain.cpp src/config.cpp src/memory.cpp src/game_data.cpp src/trajectory.cpp src/renderer.cpp src/dx11_hook.cpp
+  third_party/minhook/src/buffer.c third_party/minhook/src/hook.c third_party/minhook/src/trampoline.c third_party/minhook/src/hde/hde64.c
+  third_party/imgui/imgui.cpp third_party/imgui/imgui_draw.cpp third_party/imgui/imgui_tables.cpp third_party/imgui/imgui_widgets.cpp third_party/imgui/backends/imgui_impl_dx11.cpp)
+target_include_directories(KiwamiPoolTrajectory PRIVATE src third_party/minhook/include third_party/minhook/src third_party/imgui third_party/imgui/backends)
+target_link_libraries(KiwamiPoolTrajectory PRIVATE d3d11 dxgi user32)
+set_target_properties(KiwamiPoolTrajectory PROPERTIES PREFIX "" SUFFIX ".asi" OUTPUT_NAME "KiwamiPoolTrajectory")
+add_executable(trajectory_tests src/trajectory.cpp tests/trajectory_tests.cpp)
+target_include_directories(trajectory_tests PRIVATE src)
+enable_testing()
+add_test(NAME trajectory_tests COMMAND trajectory_tests)
