@@ -43,12 +43,14 @@ struct TrajectoryConfig {
     bool showCueDeflection = true;
     bool showGhostBalls = true;
     bool highlightPockets = true;
+    bool showObjectDeflection = true;
 };
 
 enum class SegmentKind {
     CueInitial,
     CueBank,
     ObjectBall,
+    ObjectDeflection,
     ComboBall,
     CueDeflection,
     CueScratch,

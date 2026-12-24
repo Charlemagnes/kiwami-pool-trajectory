@@ -209,6 +209,75 @@ void TestCombinations() {
     }
 }
 
+constexpr Vec2 kComboDirection{0.8660254f, -0.5f};
+
+TrajectoryResult TraceObjectCut(Vec2 contact, uint8_t rules, TrajectoryConfig config = {}) {
+    return Trace({contact - Vec2{0.7f, 0}, contact - Vec2{0.25f, 0},
+                  contact + kComboDirection * kBallDiameter},
+                 {1, 0}, rules, config);
+}
+
+void TestObjectDeflectionBounce() {
+    const auto result = TraceObjectCut({0.3f, 0}, 3);
+    const auto deflection = Legs(result, SegmentKind::ObjectDeflection);
+    const auto combo = Legs(result, SegmentKind::ComboBall);
+    Check(deflection.size() >= 2 && !combo.empty(),
+          "30-degree object cut produces both paths and a bounce");
+    if (deflection.size() >= 2 && !combo.empty()) {
+        Check(std::abs(Dot(Direction(deflection.front()), Direction(combo.front()))) < 1e-3f,
+              "object deflection is perpendicular to the combo");
+        Check(std::abs(deflection.front().end.z - kCushionZ) < 1e-4f &&
+                  Direction(deflection[1]).z < 0,
+              "object deflection reflects off the top cushion");
+    }
+
+    TrajectoryConfig config;
+    config.showObjectDeflection = false;
+    const auto hidden = TraceObjectCut({0.3f, 0}, 3, config);
+    Check(Legs(hidden, SegmentKind::ObjectDeflection).empty() &&
+              !Legs(hidden, SegmentKind::ComboBall).empty(),
+          "disabling object deflection preserves the combo path");
+}
+
+void TestObjectDeflectionPocketFlags(Vec2 contact, bool comboPocketed, int pocketIndex) {
+    TrajectoryConfig config;
+    config.maxObjectBounces = 0;
+    const auto result = TraceObjectCut(contact, 0, config);
+    Check(result.anyObjectPocketed && result.pocketHighlights.size() == 1 &&
+              Highlighted(result, pocketIndex),
+          "only the expected object pocket is highlighted");
+    for (const auto kind : {SegmentKind::ObjectBall, SegmentKind::ComboBall,
+                            SegmentKind::ObjectDeflection}) {
+        const auto legs = Legs(result, kind);
+        const bool expected = kind == SegmentKind::ObjectBall ||
+                              (kind == SegmentKind::ComboBall ? comboPocketed : !comboPocketed);
+        Check(!legs.empty() && std::all_of(legs.begin(), legs.end(), [=](const auto &leg) {
+                  return leg.leadsToPocket == expected;
+              }),
+              "pocket flag follows the incoming path and only the successful branch");
+    }
+    Check(result.ghostBalls.size() == 2 && result.ghostBalls[0].leadsToPocket &&
+              result.ghostBalls[1].leadsToPocket == comboPocketed,
+          "secondary ghost is marked only if the struck combo ball pockets");
+}
+
+void TestObjectDeflectionCaromPocket() {
+    const Vec2 deflectionDirection{0.5f, 0.8660254f};
+    const Vec2 sidePocket{0, 0.708f};
+    TestObjectDeflectionPocketFlags(sidePocket - deflectionDirection * 0.8f, false, 4);
+}
+
+void TestObjectDeflectionComboPocket() {
+    TestObjectDeflectionPocketFlags(kCorner2 - kComboDirection * 0.8f, true, 2);
+}
+
+void TestHeadOnObjectCombination() {
+    const auto result = Trace({{-0.7f, 0}, {-0.25f, 0}, {0.3f, 0}}, {1, 0}, 3);
+    Check(!Legs(result, SegmentKind::ComboBall).empty() &&
+              Legs(result, SegmentKind::ObjectDeflection).empty(),
+          "head-on object combination has no deflection");
+}
+
 void TestKickAndScratches() {
     const Vec2 outgoing{0.8f, -0.6f};
     const Vec2 incoming{0.8f, 0.6f};
@@ -276,6 +345,10 @@ int main() {
     TestStraightAndCut();
     TestBanksAndJaw();
     TestCombinations();
+    TestObjectDeflectionBounce();
+    TestObjectDeflectionCaromPocket();
+    TestObjectDeflectionComboPocket();
+    TestHeadOnObjectCombination();
     TestKickAndScratches();
     TestCarom();
     if (failures == 0) {

@@ -28,6 +28,12 @@ struct PoolFrameSnapshot {
     uint8_t playerKind = 0;
     bool nativeVisible = false;
     float aimYaw = 0;
+    uint32_t aimYawBits = 0;
+    float deltaYawDeg = 0.0f;
+    float maxBallDelta = 0.0f;
+    float maxCamDelta = 0.0f;
+    uint32_t driftFrames = 0;
+    uint32_t simFlags1100 = 0;
     Vec2 aimDir{};
     float englishX = 0;
     float englishY = 0;

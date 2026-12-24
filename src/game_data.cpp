@@ -51,6 +51,7 @@ void CaptureSnapshot(const uint8_t* sim, bool humanOnly, PoolFrameSnapshot& fram
     const auto endpointIdx = Read<int32_t>(sim, 0x10DC);
     const auto flag1 = Read<uint32_t>(sim, 0x10E0);
     const auto flag2 = Read<uint32_t>(sim, 0x1100);
+    frame.simFlags1100 = flag2;
     const auto* subFlagPtr = Read<const uint32_t*>(sim, 0x160);
     const bool forceShow = Read<uint8_t>(mgr, 0xCF4) != 0;
     frame.nativeVisible = sampleCount > 0 &&
@@ -69,6 +70,7 @@ void CaptureSnapshot(const uint8_t* sim, bool humanOnly, PoolFrameSnapshot& fram
     }
     frame.rules = Read<uint8_t>(mgr, 0xCDA);
     frame.aimYaw = Read<float>(sim, 0x10F8);
+    std::memcpy(&frame.aimYawBits, &frame.aimYaw, sizeof(uint32_t));
     frame.aimDir = {-std::cos(frame.aimYaw), std::sin(frame.aimYaw)};
     frame.englishX = Read<float>(sim, 0x132C);
     frame.englishY = Read<float>(sim, 0x1330);
@@ -147,7 +149,30 @@ void __fastcall hkGuideDraw(void* sim) {
     CaptureSnapshotGuarded(static_cast<const uint8_t*>(sim), GetConfig().humanOnly, frame);
     {
         const std::lock_guard snapshotLock(g_snapshotMutex);
+        if (frame.valid && g_snapshot.valid) {
+            const float dYawRad = frame.aimYaw - g_snapshot.aimYaw;
+            frame.deltaYawDeg = dYawRad * 57.2957795f;
+            for (size_t i = 0; i < frame.balls.size(); ++i) {
+                const auto& ball = frame.balls[i];
+                const auto& previousBall = g_snapshot.balls[i];
+                if (ball.active && previousBall.active) {
+                    const float delta = std::hypot(ball.pos.x - previousBall.pos.x,
+                                                   ball.pos.z - previousBall.pos.z);
+                    frame.maxBallDelta = (std::max)(frame.maxBallDelta, delta);
+                }
+            }
+            for (size_t k = 0; k < 16; ++k) {
+                const float delta = std::fabs(frame.viewProj[k] - g_snapshot.viewProj[k]);
+                frame.maxCamDelta = (std::max)(frame.maxCamDelta, delta);
+            }
+            const float absDYaw = std::fabs(dYawRad);
+            frame.driftFrames = (absDYaw > 0.0f && absDYaw < 5e-4f) ? (g_snapshot.driftFrames + 1) : 0;
+        }
         g_snapshot = frame;
+    }
+    if (frame.driftFrames == 30) {
+        LogInfo("Detected steady micro-drift in aimYaw: bits=0x%08X dYaw=%.6f deg/f ovh=%u dBall=%.6f dCam=%.6f",
+                frame.aimYawBits, frame.deltaYawDeg, frame.simFlags1100, frame.maxBallDelta, frame.maxCamDelta);
     }
     if (frame.valid && frame.hasNativeDir && !g_loggedDirectionMismatch) {
         const float dot = frame.aimDir.x * frame.nativeDir.x + frame.aimDir.z * frame.nativeDir.z;

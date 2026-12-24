@@ -5,26 +5,37 @@
 
 namespace kpt {
 namespace {
-Vec2 operator+(Vec2 a, Vec2 b) {
+struct DVec2 {
+    double x = 0.0;
+    double z = 0.0;
+};
+
+DVec2 toDVec(Vec2 v) {
+    return {v.x, v.z};
+}
+Vec2 toVec2(DVec2 v) {
+    return {static_cast<float>(v.x), static_cast<float>(v.z)};
+}
+DVec2 operator+(DVec2 a, DVec2 b) {
     return {a.x + b.x, a.z + b.z};
 }
-Vec2 operator-(Vec2 a, Vec2 b) {
+DVec2 operator-(DVec2 a, DVec2 b) {
     return {a.x - b.x, a.z - b.z};
 }
-Vec2 operator*(Vec2 a, float s) {
+DVec2 operator*(DVec2 a, double s) {
     return {a.x * s, a.z * s};
 }
-float dot(Vec2 a, Vec2 b) {
+double dot(DVec2 a, DVec2 b) {
     return a.x * b.x + a.z * b.z;
 }
-float len(Vec2 a) {
+double len(DVec2 a) {
     return std::sqrt(dot(a, a));
 }
-Vec2 norm(Vec2 a) {
-    float l = len(a);
-    return l > 1e-8f ? a * (1 / l) : Vec2{};
+DVec2 norm(DVec2 a) {
+    double l = len(a);
+    return l > 1e-8 ? a * (1 / l) : DVec2{};
 }
-constexpr float eps = 1e-4f;
+constexpr double eps = 1e-4;
 } // namespace
 
 std::vector<RailSegment> GetTableRails(uint8_t rules) {
@@ -49,12 +60,13 @@ std::vector<PocketDef> GetTablePockets(uint8_t r) {
             {{1.304f, .657f}, {1.279f, .632f}, .0732f}};
 }
 
-bool SweepCircleVsCircle(Vec2 o, Vec2 d, Vec2 c, float r, float &t) {
-    const double x = static_cast<double>(o.x) - c.x;
-    const double z = static_cast<double>(o.z) - c.z;
+namespace {
+bool sweepCircle(DVec2 o, DVec2 d, DVec2 c, double r, double &t) {
+    const double x = o.x - c.x;
+    const double z = o.z - c.z;
     const double dx = d.x;
     const double dz = d.z;
-    const double radiusSquared = static_cast<double>(r) * r;
+    const double radiusSquared = r * r;
     const double approach = x * dx + z * dz;
     if (approach >= 0) {
         return false;
@@ -70,39 +82,39 @@ bool SweepCircleVsCircle(Vec2 o, Vec2 d, Vec2 c, float r, float &t) {
         return false;
     }
     // Equivalent to the entry root, without cancellation near contact.
-    t = static_cast<float>(separation / (-approach + std::sqrt(discriminant)));
+    t = separation / (-approach + std::sqrt(discriminant));
     return true;
 }
 
-bool SweepCircleVsCapsuleSegment(Vec2 o, Vec2 d, Vec2 a, Vec2 b, float r, float &t, Vec2 &n) {
-    float best = std::numeric_limits<float>::infinity();
-    Vec2 edge = b - a;
-    float l = len(edge);
-    if (l > 1e-8f) {
-        Vec2 u = edge * (1 / l), p = {-u.z, u.x};
-        for (float sign : {-1.f, 1.f}) {
-            Vec2 normal = p * sign;
-            float den = dot(d, normal);
-            if (den >= 0.0f) {
+bool sweepCapsule(DVec2 o, DVec2 d, DVec2 a, DVec2 b, double r, double &t, DVec2 &n) {
+    double best = std::numeric_limits<double>::infinity();
+    DVec2 edge = b - a;
+    double l = len(edge);
+    if (l > 1e-8) {
+        DVec2 u = edge * (1 / l), p = {-u.z, u.x};
+        for (double sign : {-1.0, 1.0}) {
+            DVec2 normal = p * sign;
+            double den = dot(d, normal);
+            if (den >= 0.0) {
                 continue;
             }
-            const float distance = dot(o - a, normal);
-            if (distance < 0.0f) {
+            const double distance = dot(o - a, normal);
+            if (distance < 0.0) {
                 continue;
             }
-            const float v = distance <= r ? eps : (r - distance) / den;
-            float proj = dot(o + d * v - a, u);
+            const double v = distance <= r ? eps : (r - distance) / den;
+            double proj = dot(o + d * v - a, u);
             if (proj >= 0 && proj <= l && v < best) {
                 best = v;
                 n = normal;
             }
         }
     }
-    for (Vec2 c : {a, b}) {
-        float v;
-        if (SweepCircleVsCircle(o, d, c, r, v) && v < best) {
-            Vec2 normal = norm(dot(o - c, o - c) <= r * r ? o - c : o + d * v - c);
-            if (dot(d, normal) < 0.0f) {
+    for (DVec2 c : {a, b}) {
+        double v;
+        if (sweepCircle(o, d, c, r, v) && v < best) {
+            DVec2 normal = norm(dot(o - c, o - c) <= r * r ? o - c : o + d * v - c);
+            if (dot(d, normal) < 0.0) {
                 best = v;
                 n = normal;
             }
@@ -115,6 +127,28 @@ bool SweepCircleVsCapsuleSegment(Vec2 o, Vec2 d, Vec2 a, Vec2 b, float r, float 
     return true;
 }
 
+} // namespace
+
+bool SweepCircleVsCircle(Vec2 o, Vec2 d, Vec2 c, float r, float &t) {
+    double hitTime;
+    if (!sweepCircle(toDVec(o), toDVec(d), toDVec(c), r, hitTime)) {
+        return false;
+    }
+    t = static_cast<float>(hitTime);
+    return true;
+}
+
+bool SweepCircleVsCapsuleSegment(Vec2 o, Vec2 d, Vec2 a, Vec2 b, float r, float &t, Vec2 &n) {
+    double hitTime;
+    DVec2 normal;
+    if (!sweepCapsule(toDVec(o), toDVec(d), toDVec(a), toDVec(b), r, hitTime, normal)) {
+        return false;
+    }
+    t = static_cast<float>(hitTime);
+    n = toVec2(normal);
+    return true;
+}
+
 bool SweepRayVsPocket(Vec2 o, Vec2 d, Vec2 c, float r, float &t) {
     return SweepCircleVsCircle(o, d, c, r, t);
 }
@@ -122,59 +156,58 @@ bool SweepRayVsPocket(Vec2 o, Vec2 d, Vec2 c, float r, float &t) {
 TrajectoryResult ComputeTrajectory(const std::array<BallState, 16> &balls, uint32_t cue, Vec2 aim,
                                    uint8_t rules, const TrajectoryConfig &cfg) {
     TrajectoryResult result;
-    if (cue >= 16 || !balls[cue].active || len(aim) < 1e-5f) {
+    if (cue >= 16 || !balls[cue].active || len(toDVec(aim)) < 1e-5) {
         return result;
     }
-    aim = norm(aim);
     auto rails = GetTableRails(rules);
     auto pockets = GetTablePockets(rules);
     enum class HitType { None, Ball, Rail, Pocket };
     struct Hit {
-        float t = 4.0f;
+        double t = 4.0;
         HitType type = HitType::None;
         int index = -1;
-        Vec2 normal{};
+        DVec2 normal{};
     };
-    auto find = [&](Vec2 o, Vec2 d, uint32_t mask, float limit) {
+    auto find = [&](DVec2 o, DVec2 d, uint32_t mask, double limit) {
         Hit h;
         h.t = limit;
-        float t;
-        Vec2 n;
+        double t;
+        DVec2 n;
         for (int i = 0; i < 16; i++) {
             if (balls[i].active && !(mask & (1u << i)) &&
-                SweepCircleVsCircle(o, d, balls[i].pos, kBallDiameter, t) && t < h.t) {
+                sweepCircle(o, d, toDVec(balls[i].pos), kBallDiameter, t) && t < h.t) {
                 h = {t, HitType::Ball, i, {}};
             }
         }
         for (auto rail : rails) {
-            if (SweepCircleVsCapsuleSegment(o, d, rail.a, rail.b, kBallRadius, t, n) && t < h.t) {
+            if (sweepCapsule(o, d, toDVec(rail.a), toDVec(rail.b), kBallRadius, t, n) && t < h.t) {
                 h = {t, HitType::Rail, -1, n};
             }
         }
         for (int i = 0; i < (int)pockets.size(); i++) {
-            if (SweepRayVsPocket(o, d, pockets[i].center, pockets[i].radius, t) && t < h.t) {
+            if (sweepCircle(o, d, toDVec(pockets[i].center), pockets[i].radius, t) && t < h.t) {
                 h = {t, HitType::Pocket, i, {}};
             }
         }
         // A ball that clears the mouth without a circle hit still leaves the table.
         if (!pockets.empty()) {
-            float v = std::numeric_limits<float>::infinity();
+            double v = std::numeric_limits<double>::infinity();
             for (int axis = 0; axis < 2; axis++) {
-                float coord = axis ? o.z : o.x, dir = axis ? d.z : d.x, bound = axis ? .67f : 1.32f;
+                double coord = axis ? o.z : o.x, dir = axis ? d.z : d.x, bound = axis ? .67 : 1.32;
                 if (std::abs(coord) > bound) {
-                    v = 0.0f;
-                } else if (std::abs(dir) > 1e-8f) {
-                    float q = ((dir > 0 ? bound : -bound) - coord) / dir;
-                    if (q >= 0.0f) {
+                    v = 0.0;
+                } else if (std::abs(dir) > 1e-8) {
+                    double q = ((dir > 0 ? bound : -bound) - coord) / dir;
+                    if (q >= 0.0) {
                         v = std::min(v, q);
                     }
                 }
             }
             if (v < h.t) {
-                Vec2 p = o + d * v;
+                DVec2 p = o + d * v;
                 int idx = 0;
                 for (int i = 1; i < (int)pockets.size(); i++) {
-                    if (len(p - pockets[i].center) < len(p - pockets[idx].center)) {
+                    if (len(p - toDVec(pockets[i].center)) < len(p - toDVec(pockets[idx].center))) {
                         idx = i;
                     }
                 }
@@ -188,29 +221,75 @@ TrajectoryResult ComputeTrajectory(const std::array<BallState, 16> &balls, uint3
             result.pocketHighlights.push_back({i, pockets[i].center, pockets[i].radius, scratch});
         }
     };
-    auto object = [&](auto &&self, int idx, Vec2 o, Vec2 d, int depth, uint32_t mask) -> bool {
+    auto object = [&](auto &&self, int idx, DVec2 o, DVec2 d, int depth, uint32_t mask) -> bool {
         size_t segStart = result.segments.size(), ghostStart = result.ghostBalls.size();
         mask |= 1u << idx;
         for (int bounce = 0; bounce < 64; bounce++) {
             Hit h = find(o, d, mask, 4);
-            Vec2 end = o + d * h.t;
-            result.segments.push_back({o, end,
+            DVec2 end = o + d * h.t;
+            result.segments.push_back({toVec2(o), toVec2(end),
                                        depth ? SegmentKind::ComboBall : SegmentKind::ObjectBall,
                                        depth, false, balls[idx].number});
-            bool pocket = false;
+            if (h.type == HitType::Ball) {
+                const size_t incomingEnd = result.segments.size();
+                const DVec2 next = norm(toDVec(balls[h.index].pos) - end);
+                bool comboPocketed = false;
+                if (depth + 1 < cfg.maxComboDepth) {
+                    const size_t secondaryGhostIdx = result.ghostBalls.size();
+                    if (cfg.showGhostBalls) {
+                        result.ghostBalls.push_back(
+                            {toVec2(end), kBallRadius, depth + 1, false, balls[h.index].number});
+                    }
+                    comboPocketed =
+                        self(self, h.index, toDVec(balls[h.index].pos), next, depth + 1, mask);
+                    if (comboPocketed && cfg.showGhostBalls) {
+                        result.ghostBalls[secondaryGhostIdx].leadsToPocket = true;
+                    }
+                }
+
+                bool deflectPocketed = false;
+                if (cfg.showObjectDeflection && depth == 0) {
+                    const DVec2 objDeflect = d - next * dot(d, next);
+                    if (len(objDeflect) > 0.02) {
+                        DVec2 defDir = norm(objDeflect);
+                        DVec2 defOrigin = end + defDir * eps;
+                        const uint32_t defMask = mask | (1u << h.index);
+                        const size_t defStart = result.segments.size();
+                        for (int db = 0; db < 64; ++db) {
+                            const Hit h2 = find(defOrigin, defDir, defMask, 4);
+                            const DVec2 defEnd = defOrigin + defDir * h2.t;
+                            result.segments.push_back(
+                                {toVec2(defOrigin), toVec2(defEnd), SegmentKind::ObjectDeflection,
+                                 0, false, balls[idx].number});
+                            if (h2.type == HitType::Pocket) {
+                                deflectPocketed = true;
+                                result.anyObjectPocketed = true;
+                                highlight(h2.index, false);
+                                for (size_t i = defStart; i < result.segments.size(); ++i) {
+                                    result.segments[i].leadsToPocket = true;
+                                }
+                                break;
+                            }
+                            if (h2.type != HitType::Rail || db >= cfg.maxObjectBounces) {
+                                break;
+                            }
+                            defDir = norm(defDir - h2.normal * (2 * dot(defDir, h2.normal)));
+                            defOrigin = defEnd + h2.normal * eps;
+                        }
+                    }
+                }
+
+                if (comboPocketed || deflectPocketed) {
+                    for (size_t i = segStart; i < incomingEnd; ++i) {
+                        result.segments[i].leadsToPocket = true;
+                    }
+                    return true;
+                }
+                break;
+            }
             if (h.type == HitType::Pocket) {
                 result.anyObjectPocketed = true;
                 highlight(h.index, false);
-                pocket = true;
-            } else if (h.type == HitType::Ball && depth + 1 < cfg.maxComboDepth) {
-                if (cfg.showGhostBalls) {
-                    result.ghostBalls.push_back(
-                        {end, kBallRadius, depth + 1, false, balls[h.index].number});
-                }
-                Vec2 next = norm(balls[h.index].pos - end);
-                pocket = self(self, h.index, balls[h.index].pos, next, depth + 1, mask);
-            }
-            if (pocket) {
                 for (size_t i = segStart; i < result.segments.size(); i++) {
                     result.segments[i].leadsToPocket = true;
                 }
@@ -227,16 +306,16 @@ TrajectoryResult ComputeTrajectory(const std::array<BallState, 16> &balls, uint3
         }
         return false;
     };
-    Vec2 o = balls[cue].pos, d = aim;
+    DVec2 o = toDVec(balls[cue].pos), d = norm(toDVec(aim));
     for (int bounce = 0; bounce < 64; bounce++) {
         Hit h = find(o, d, 1u << cue, 4);
-        Vec2 end = o + d * h.t;
+        DVec2 end = o + d * h.t;
         SegmentKind kind = bounce ? SegmentKind::CueBank : SegmentKind::CueInitial;
         if (h.type == HitType::Pocket) {
             kind = SegmentKind::CueScratch;
         }
         if (cfg.showCuePath || h.type == HitType::Pocket) {
-            result.segments.push_back({o, end, kind, 0, false, balls[cue].number});
+            result.segments.push_back({toVec2(o), toVec2(end), kind, 0, false, balls[cue].number});
         }
         if (h.type == HitType::Pocket) {
             result.cueScratchWarning = true;
@@ -246,18 +325,18 @@ TrajectoryResult ComputeTrajectory(const std::array<BallState, 16> &balls, uint3
         if (h.type == HitType::Ball) {
             size_t ghost = result.ghostBalls.size();
             if (cfg.showGhostBalls) {
-                result.ghostBalls.push_back({end, kBallRadius, 0, false, balls[h.index].number});
+                result.ghostBalls.push_back({toVec2(end), kBallRadius, 0, false, balls[h.index].number});
             }
-            Vec2 od = norm(balls[h.index].pos - end), def = d - od * dot(d, od);
-            if (cfg.showCueDeflection && len(def) > .02f) {
-                Vec2 dd = norm(def), p = end + dd * eps;
-                float remaining = std::max(0.f, cfg.maxCueDeflectLength);
+            DVec2 od = norm(toDVec(balls[h.index].pos) - end), def = d - od * dot(d, od);
+            if (cfg.showCueDeflection && len(def) > .02) {
+                DVec2 dd = norm(def), p = end + dd * eps;
+                double remaining = std::max(0.0, static_cast<double>(cfg.maxCueDeflectLength));
                 size_t begin = result.segments.size();
                 for (int b = 0; b < 64 && remaining > eps; b++) {
                     Hit q = find(p, dd, (1u << cue) | (1u << h.index), remaining);
-                    Vec2 e = p + dd * q.t;
+                    DVec2 e = p + dd * q.t;
                     result.segments.push_back(
-                        {p, e, SegmentKind::CueDeflection, 0, false, balls[cue].number});
+                        {toVec2(p), toVec2(e), SegmentKind::CueDeflection, 0, false, balls[cue].number});
                     remaining -= q.t;
                     const bool scratch = q.type == HitType::Pocket;
                     const bool carom = q.type == HitType::Ball && rules == 3;
@@ -280,7 +359,7 @@ TrajectoryResult ComputeTrajectory(const std::array<BallState, 16> &balls, uint3
                     p = e + q.normal * eps;
                 }
             }
-            if (object(object, h.index, balls[h.index].pos, od, 0, (1u << cue)) &&
+            if (object(object, h.index, toDVec(balls[h.index].pos), od, 0, (1u << cue)) &&
                 cfg.showGhostBalls) {
                 result.ghostBalls[ghost].leadsToPocket = true;
             }
