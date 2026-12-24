@@ -85,7 +85,7 @@ void CaptureSnapshot(const uint8_t* sim, bool humanOnly, PoolFrameSnapshot& fram
         state.pos = {Read<float>(ball, 0x30), Read<float>(ball, 0x38)};
         state.y = Read<float>(ball, 0x34);
         state.number = Read<uint8_t>(ball, 0x80);
-        state.active = (Read<uint8_t>(ball, 0x82) & 0x70) == 0x10;
+        state.active = (Read<uint8_t>(ball, 0x82) & 0x30) == 0x10;
     }
 
     frame.nativeSampleCount = (std::min)(sampleCount, 255u);

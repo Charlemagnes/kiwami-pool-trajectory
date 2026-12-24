@@ -9,6 +9,7 @@
 #include <cstring>
 #include <memory>
 #include <mutex>
+#include <share.h>
 #include <sstream>
 #include <vector>
 
@@ -37,8 +38,8 @@ void WriteLog(const char* level, const char* fmt, va_list args) {
 
 void InitLog(const std::string& logPath) {
     const std::lock_guard lock(g_logMutex);
-    FILE* file = nullptr;
-    if (fopen_s(&file, logPath.c_str(), "a") == 0) {
+    FILE* file = _fsopen(logPath.c_str(), "a", _SH_DENYNO);
+    if (file) {
         g_logFile.reset(file);
     }
 }
